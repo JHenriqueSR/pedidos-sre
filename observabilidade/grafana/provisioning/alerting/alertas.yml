@@ -1,0 +1,59 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: pedidos-slo
+    folder: "Pedidos API"
+    interval: 30s
+    rules:
+      - uid: pedidos-alta-taxa-erro
+        title: "Alta taxa de erro na API de Pedidos (burn rate)"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              expr: >-
+                sum(rate(pedidos_erro_total[1m])) /
+                (sum(rate(pedidos_criados_total[1m])) + sum(rate(pedidos_erro_total[1m])))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              datasource:
+                type: __expr__
+                uid: __expr__
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0.05
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: "Taxa de erro acima de 5% (burn rate maior que 5x o permitido pelo SLO de 1%)"
+          description: "Mais de 5% das criacoes de pedido falharam no ultimo minuto. O SLO permite no maximo 1%, entao o error budget esta sendo consumido rapido demais."
+        labels:
+          severity: critical
+          servico: pedidos-api
+        isPaused: false
